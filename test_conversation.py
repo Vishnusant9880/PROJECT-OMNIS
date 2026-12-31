@@ -6,29 +6,81 @@ from omnis.core.conversation import ConversationManager
 provider = OllamaProvider()
 conversation = ConversationManager(provider)
 
-print("\nPROJECT OMNIS - PERSISTENT MEMORY")
-print("----------------------------------")
+print("\n================================")
+print("       PROJECT OMNIS")
+print("================================")
 
-print(f"Restored {len(conversation.messages)} previous messages.")
+print(f"Active conversation: {conversation.conversation_id}")
+
+print("""
+Commands:
+  /new       Create a new conversation
+  /list      List conversations
+  /switch ID Switch conversations
+  /reset     Clear active conversation
+  /exit      Exit OMNIS
+""")
 
 try:
     while True:
-        user_input = input("\nYou: ")
 
-        if user_input.lower() == "exit":
-            break
+        user_input = input("\nYou: ").strip()
 
-        if user_input.lower() == "reset":
-            conversation.reset()
-            print("OMNIS: Conversation memory cleared.")
+        if not user_input:
             continue
 
-        try:
-            response = conversation.send(user_input)
-            print(f"\nOMNIS: {response}")
+        if user_input == "/exit":
+            break
 
-        except RuntimeError as error:
-            print(f"\nERROR: {error}")
+        elif user_input == "/new":
+            title = input("Conversation title: ").strip()
+
+            if not title:
+                title = "New Conversation"
+
+            chat_id = conversation.new_conversation(title)
+
+            print(f"Created conversation: {chat_id}")
+
+        elif user_input == "/list":
+            print("\nSAVED CONVERSATIONS:")
+
+            for chat in conversation.list_conversations():
+                print(f"\nTitle: {chat[1]}")
+                print(f"ID: {chat[0]}")
+                print(f"Created: {chat[2]}")
+
+        elif user_input.startswith("/switch "):
+            chat_id = user_input[8:].strip()
+
+            try:
+                conversation.switch_conversation(chat_id)
+                print("Switched conversation successfully.")
+
+            except ValueError as error:
+                print(f"Error: {error}")
+
+        elif user_input == "/reset":
+            confirm = input(
+                "Clear this conversation? Type YES to confirm: "
+            )
+
+            if confirm == "YES":
+                conversation.reset()
+                print("Active conversation cleared.")
+            else:
+                print("Cancelled.")
+
+        else:
+            try:
+                response = conversation.send(user_input)
+
+                if response:
+                    print(f"\nOMNIS: {response}")
+
+            except RuntimeError as error:
+                print(f"\nERROR: {error}")
 
 finally:
     conversation.close()
+    print("\nOMNIS session closed.")
