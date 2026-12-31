@@ -1,0 +1,14 @@
+@"
+venv/
+.venv/
+__pycache__/
+*.py[cod]
+.env
+*.log
+logs/
+data/
+.pytest_cache/
+.idea/
+.vscode/
+.DS_Store
+"@ | Set-Content .gitignore
