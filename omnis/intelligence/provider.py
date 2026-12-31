@@ -13,14 +13,12 @@ class OllamaProvider:
         self.model = model
         self.api_url = f"{base_url.rstrip('/')}/api/chat"
 
-    def generate(self, message: str) -> str:
-        """Send a message to Ollama and return its response."""
+    def chat(self, messages: list[dict[str, str]]) -> str:
+        """Send conversation history to Ollama."""
 
         payload = {
             "model": self.model,
-            "messages": [
-                {"role": "user", "content": message}
-            ],
+            "messages": messages,
             "stream": False,
             "think": False,
         }
@@ -40,3 +38,10 @@ class OllamaProvider:
             raise RuntimeError(
                 f"Could not communicate with Ollama: {error}"
             ) from error
+
+    def generate(self, message: str) -> str:
+        """Generate a response to a single message."""
+
+        return self.chat([
+            {"role": "user", "content": message}
+        ])
