@@ -1,4 +1,3 @@
-
 import time
 import re
 from datetime import datetime
@@ -24,6 +23,20 @@ class WebSearchEngine:
         "upcoming",
     )
 
+    HISTORICAL_CONTEXT_KEYWORDS = (
+        "since",
+        "from",
+        "between",
+        "during",
+        "in",
+        "after",
+        "before",
+        "through",
+        "until",
+        "versus",
+        "compared",
+    )
+
     def __init__(
         self,
         max_results: int = 5,
@@ -42,8 +55,29 @@ class WebSearchEngine:
             for keyword in self.FRESHNESS_KEYWORDS
         )
 
-    def _prepare_query(self, query: str, freshness_required: bool):
-        """Add current-year context to freshness-related queries."""
+    def _has_historical_context(self, query: str, year_match) -> bool:
+        """
+        Determine whether an older year is intentionally specified.
+
+        Examples:
+            'latest developments since 2020' -> preserve 2020
+            'latest semiconductor developments 2024 2025' -> remove
+        """
+
+        prefix = query[:year_match.start()].lower()
+        preceding_words = prefix.split()[-3:]
+
+        return any(
+            keyword in preceding_words
+            for keyword in self.HISTORICAL_CONTEXT_KEYWORDS
+        )
+
+    def _prepare_query(
+        self,
+        query: str,
+        freshness_required: bool,
+    ) -> str:
+        """Remove unintended stale years and add current-year context."""
 
         if not freshness_required:
             return query
@@ -51,16 +85,42 @@ class WebSearchEngine:
         current_year = datetime.now().year
         previous_year = current_year - 1
 
-        # Avoid repeatedly adding years already present.
-        years = re.findall(r"\b20\d{2}\b", query)
+        year_matches = list(
+            re.finditer(r"\b20\d{2}\b", query)
+        )
 
-        if (
-            str(current_year) not in years
-            and str(previous_year) not in years
-        ):
-            query = f"{query} {current_year} {previous_year}"
+        # Remove old years that appear to have been added without
+        # an explicit historical time-range instruction.
+        for match in reversed(year_matches):
 
-        return query
+            year = int(match.group())
+
+            if year >= previous_year:
+                continue
+
+            if self._has_historical_context(query, match):
+                continue
+
+            query = (
+                query[:match.start()]
+                + query[match.end():]
+            )
+
+        query = re.sub(r"\s+", " ", query).strip()
+
+        # Add both the current and previous year when absent.
+        existing_years = {
+            int(year)
+            for year in re.findall(r"\b20\d{2}\b", query)
+        }
+
+        if current_year not in existing_years:
+            query += f" {current_year}"
+
+        if previous_year not in existing_years:
+            query += f" {previous_year}"
+
+        return re.sub(r"\s+", " ", query).strip()
 
     def search(self, query: str) -> list[dict]:
         """Search the internet and return structured results."""

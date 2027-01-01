@@ -46,7 +46,7 @@ def register_builtin_tools(registry):
         max_pages=3,
     )
 
-    # Limit extracted webpage text to control model context usage.
+    # Match the WebPageReader extraction limit.
     research_engine.reader.max_characters = 3500
 
     def web_research(query: str):
@@ -57,6 +57,11 @@ def register_builtin_tools(registry):
         compact_sources = []
 
         for source in report["sources"]:
+
+            content = source.get("content", "")
+
+            if not isinstance(content, str):
+                content = ""
 
             compact_sources.append({
                 "title": source.get("title", ""),
@@ -74,7 +79,15 @@ def register_builtin_tools(registry):
                 "invalid_publication_date": source.get(
                     "invalid_publication_date"
                 ),
-                "content": source.get("content", "")[:2000],
+
+                # Preserve the full extracted text up to the reader limit.
+                "content": content[:3500],
+
+                "content_length": source.get(
+                    "content_length",
+                    len(content),
+                ),
+                "truncated": source.get("truncated", False),
                 "read_successfully": source.get(
                     "read_successfully",
                     False,
@@ -114,20 +127,15 @@ def register_builtin_tools(registry):
             "as the reference date for elapsed-time calculations.\n"
             "2. Calculate elapsed time from actual dates. Do not "
             "confuse a year or quarter with an exact start date.\n"
-            "3. If a source only says a development occurred in "
-            "a quarter, provide an approximate interval rather "
-            "than inventing an exact number of months.\n"
+            "3. If a source only gives a quarter, provide an "
+            "approximate interval rather than inventing an exact date.\n"
             "4. Distinguish initial production locations, later "
-            "operational locations and announced future locations. "
-            "Do not present an initial location as the only location "
-            "when later expansion is documented.\n"
-            "5. Use only valid publication dates. If the date is "
-            "unknown or rejected, report it as unknown. Never use "
-            "a rejected placeholder date such as 1970-01-01.\n"
-            "6. Distinguish confirmed production from planned "
-            "production, targets and company projections.\n"
-            "7. Cite only source URLs returned by OMNIS. Do not "
-            "invent, modify or guess source URLs."
+            "operational locations and announced future locations.\n"
+            "5. Use only valid publication dates. If a date is unknown "
+            "or rejected, report it as unknown.\n"
+            "6. Distinguish confirmed production from plans, targets "
+            "and company projections.\n"
+            "7. Cite only URLs returned by OMNIS tools."
         ),
         parameters={
             "type": "object",
