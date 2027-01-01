@@ -13,8 +13,8 @@ class OllamaProvider:
         self.model = model
         self.api_url = f"{base_url.rstrip('/')}/api/chat"
 
-    def chat(self, messages: list[dict[str, str]]) -> str:
-        """Send conversation history to Ollama."""
+    def _send_request(self, messages, tools=None):
+        """Send a request to Ollama and return the response message."""
 
         payload = {
             "model": self.model,
@@ -23,21 +23,56 @@ class OllamaProvider:
             "think": False,
         }
 
+        if tools is not None:
+            payload["tools"] = tools
+
         try:
             response = requests.post(
                 self.api_url,
                 json=payload,
                 timeout=180,
             )
+
             response.raise_for_status()
 
             result = response.json()
-            return result["message"]["content"].strip()
+
+            if "message" not in result:
+                raise RuntimeError(
+                    "Ollama returned an invalid response."
+                )
+
+            return result["message"]
 
         except requests.RequestException as error:
             raise RuntimeError(
                 f"Could not communicate with Ollama: {error}"
             ) from error
+
+    def chat(self, messages: list[dict]) -> str:
+        """Send normal conversation history to Ollama."""
+
+        message = self._send_request(messages)
+
+        return message.get("content", "").strip()
+
+    def chat_with_tools(
+        self,
+        messages: list[dict],
+        tools: list[dict],
+    ) -> dict:
+        """Send conversation history with available tool definitions."""
+
+        message = self._send_request(
+            messages,
+            tools=tools,
+        )
+
+        return {
+            "content": message.get("content", "").strip(),
+            "tool_calls": message.get("tool_calls", []),
+            "role": message.get("role", "assistant"),
+        }
 
     def generate(self, message: str) -> str:
         """Generate a response to a single message."""
