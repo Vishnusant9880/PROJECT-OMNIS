@@ -1,4 +1,3 @@
-
 import json
 import re
 
@@ -66,6 +65,8 @@ class ToolLoop:
 
         verified_urls = set()
         research_performed = False
+        research_succeeded = False
+
         correction_attempts = 0
         max_correction_attempts = 1
 
@@ -88,27 +89,49 @@ class ToolLoop:
 
                 print("[OMNIS] Model returned a normal response.")
 
-                # No research was performed, so URL provenance
-                # validation is not applicable.
                 if not research_performed:
                     return answer
-
-                cited_urls = self._extract_urls(answer)
-
-                unverified_urls = cited_urls - verified_urls
 
                 print(
                     f"[OMNIS] Retrieved source URLs: "
                     f"{len(verified_urls)}"
                 )
 
+                # Prevent answers based on failed research.
+                if not research_succeeded or not verified_urls:
+
+                    print(
+                        "[OMNIS] Research failed: "
+                        "No verified sources were retrieved."
+                    )
+
+                    return (
+                        "I couldn't retrieve reliable web sources "
+                        "for this question. I therefore cannot verify "
+                        "the requested information. Please try again."
+                    )
+
+                cited_urls = self._extract_urls(answer)
+
+                unverified_urls = cited_urls - verified_urls
+
                 print(
                     f"[OMNIS] Unverified URLs: "
                     f"{len(unverified_urls)}"
                 )
 
+                # Print the exact URLs that failed validation.
+                if unverified_urls:
+                    print("[OMNIS] REJECTED URLS:")
+
+                    for url in sorted(unverified_urls):
+                        print(f"  - {url}")
+
+                # Accept only answers containing verified URLs.
                 if not unverified_urls:
-                    print("[OMNIS] Source URL validation passed.")
+                    print(
+                        "[OMNIS] Source URL validation passed."
+                    )
                     return answer
 
                 # Give Qwen one opportunity to correct citations.
@@ -138,12 +161,19 @@ class ToolLoop:
                         "role": "user",
                         "content": (
                             "Your previous answer contained URLs "
-                            "that were not returned by OMNIS web search.\n\n"
+                            "that were not returned by OMNIS tools.\n\n"
+
                             f"UNVERIFIED URLS:\n{invalid_sources}\n\n"
+
                             f"ALLOWED SOURCE URLS:\n{allowed_sources}\n\n"
-                            "Rewrite your answer using only the "
-                            "allowed source URLs. Do not invent, "
-                            "modify, or add URLs. If the available "
+
+                            "Rewrite your answer using only URLs "
+                            "from the allowed source list. Copy each "
+                            "URL exactly as provided. Do not invent, "
+                            "modify or add URLs.\n\n"
+
+                            "Preserve supported findings and their "
+                            "publication dates. If the available "
                             "sources do not support a claim, state "
                             "that clearly."
                         ),
@@ -153,7 +183,8 @@ class ToolLoop:
 
                 raise RuntimeError(
                     "Research answer rejected: Qwen continued "
-                    "to produce unverified source URLs."
+                    "to produce unverified source URLs:\n"
+                    + "\n".join(sorted(unverified_urls))
                 )
 
             # Preserve the assistant's original tool-call message.
@@ -174,7 +205,7 @@ class ToolLoop:
                 print(f"[OMNIS] Requested tool: {tool_name}")
                 print(f"[OMNIS] Arguments: {arguments}")
 
-                if tool_name == "web_search":
+                if tool_name in ("web_search", "web_research"):
                     research_performed = True
 
                 if not isinstance(arguments, dict):
@@ -199,7 +230,11 @@ class ToolLoop:
                 )
 
                 # Only collect URLs from successful tool results.
-                if tool_name == "web_search":
+                if tool_name in ("web_search", "web_research"):
+
+                    if result.get("success"):
+                        research_succeeded = True
+
                     verified_urls.update(
                         self._collect_source_urls(result)
                     )

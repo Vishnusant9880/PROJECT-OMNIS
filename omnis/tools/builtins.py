@@ -1,14 +1,15 @@
-
 from omnis.tools.web_search import WebSearchEngine
+from omnis.tools.research_engine import ResearchEngine
 
 
 def register_builtin_tools(registry):
     """Register approved built-in tools with OMNIS."""
 
+    # Tool 1: Quick internet search
     search_engine = WebSearchEngine(max_results=5)
 
     def web_search(query: str):
-        """Search the internet."""
+        """Search the internet and return search snippets."""
 
         results = search_engine.search(query)
 
@@ -21,10 +22,9 @@ def register_builtin_tools(registry):
     registry.register(
         name="web_search",
         description=(
-            "Search the internet for information. "
-            "Use this when the user asks about current events, "
-            "recent developments, or information requiring "
-            "external research."
+            "Perform a quick internet search and retrieve titles, "
+            "URLs and snippets. Use this for simple lookups or "
+            "when a quick overview is sufficient."
         ),
         parameters={
             "type": "object",
@@ -38,6 +38,109 @@ def register_builtin_tools(registry):
             "additionalProperties": False
         },
         handler=web_search
+    )
+
+    # Tool 2: Deeper research with webpage extraction
+    research_engine = ResearchEngine(
+        max_results=5,
+        max_pages=3,
+    )
+
+    # Limit extracted webpage text to control model context usage.
+    research_engine.reader.max_characters = 3500
+
+    def web_research(query: str):
+        """Search, read and validate sources for deeper research."""
+
+        report = research_engine.research(query)
+
+        compact_sources = []
+
+        for source in report["sources"]:
+
+            compact_sources.append({
+                "title": source.get("title", ""),
+                "url": source.get("url", ""),
+                "snippet": source.get("snippet", "")[:400],
+                "published_date": source.get("published_date"),
+                "publication_date_source": source.get(
+                    "publication_date_source",
+                    "unknown",
+                ),
+                "publication_date_status": source.get(
+                    "publication_date_status",
+                    "unknown",
+                ),
+                "invalid_publication_date": source.get(
+                    "invalid_publication_date"
+                ),
+                "content": source.get("content", "")[:2000],
+                "read_successfully": source.get(
+                    "read_successfully",
+                    False,
+                ),
+                "error": source.get("error"),
+            })
+
+        return {
+            "query": report["query"],
+            "as_of_date": report["as_of_date"],
+            "total_search_results": report["total_search_results"],
+            "pages_attempted": report["pages_attempted"],
+            "successfully_read": report["successfully_read"],
+            "failed_to_read": report["failed_to_read"],
+            "publication_dates_available": (
+                report["publication_dates_available"]
+            ),
+            "publication_dates_unknown": (
+                report["publication_dates_unknown"]
+            ),
+            "invalid_publication_dates_rejected": (
+                report["invalid_publication_dates_rejected"]
+            ),
+            "sources": compact_sources,
+        }
+
+    registry.register(
+        name="web_research",
+        description=(
+            "Perform detailed internet research. Retrieve webpage "
+            "content, publication dates, URLs and read status. "
+            "Use this for detailed research, comparisons and "
+            "evidence-based analysis.\n\n"
+
+            "DATE AND TIMELINE RULES:\n"
+            "1. Use the as_of_date returned by the research tool "
+            "as the reference date for elapsed-time calculations.\n"
+            "2. Calculate elapsed time from actual dates. Do not "
+            "confuse a year or quarter with an exact start date.\n"
+            "3. If a source only says a development occurred in "
+            "a quarter, provide an approximate interval rather "
+            "than inventing an exact number of months.\n"
+            "4. Distinguish initial production locations, later "
+            "operational locations and announced future locations. "
+            "Do not present an initial location as the only location "
+            "when later expansion is documented.\n"
+            "5. Use only valid publication dates. If the date is "
+            "unknown or rejected, report it as unknown. Never use "
+            "a rejected placeholder date such as 1970-01-01.\n"
+            "6. Distinguish confirmed production from planned "
+            "production, targets and company projections.\n"
+            "7. Cite only source URLs returned by OMNIS. Do not "
+            "invent, modify or guess source URLs."
+        ),
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {
+                    "type": "string",
+                    "description": "A focused research question."
+                }
+            },
+            "required": ["query"],
+            "additionalProperties": False
+        },
+        handler=web_research
     )
 
     return registry

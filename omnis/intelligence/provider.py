@@ -1,4 +1,3 @@
-
 import requests
 
 
@@ -9,8 +8,10 @@ class OllamaProvider:
         self,
         model: str = "qwen3.5:4b",
         base_url: str = "http://localhost:11434",
+        context_length: int = 16384,
     ):
         self.model = model
+        self.context_length = context_length
         self.api_url = f"{base_url.rstrip('/')}/api/chat"
 
     def _send_request(self, messages, tools=None):
@@ -21,6 +22,9 @@ class OllamaProvider:
             "messages": messages,
             "stream": False,
             "think": False,
+            "options": {
+                "num_ctx": self.context_length,
+            },
         }
 
         if tools is not None:
@@ -43,6 +47,25 @@ class OllamaProvider:
                 )
 
             return result["message"]
+
+        except requests.HTTPError as error:
+            response = error.response
+
+            status_code = (
+                response.status_code
+                if response is not None
+                else "Unknown"
+            )
+
+            details = (
+                response.text
+                if response is not None
+                else str(error)
+            )
+
+            raise RuntimeError(
+                f"Ollama API error ({status_code}): {details}"
+            ) from error
 
         except requests.RequestException as error:
             raise RuntimeError(
