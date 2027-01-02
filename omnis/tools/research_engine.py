@@ -21,8 +21,8 @@ class ResearchEngine:
 
     def __init__(
         self,
-        max_results: int = 5,
-        max_pages: int = 3,
+        max_results: int = 7,
+        max_pages: int = 5,
     ):
         self.search_engine = WebSearchEngine(
             max_results=max_results
@@ -88,7 +88,10 @@ class ResearchEngine:
 
         cleaned = " ".join(content.split())
 
-        if len(cleaned) < 80:
+        if len(cleaned) < 500:
+            return False
+
+        if len(cleaned.split()) < 60:
             return False
 
         if cleaned.lower().strip(" .!:-") in cls.PLACEHOLDER_CONTENT:

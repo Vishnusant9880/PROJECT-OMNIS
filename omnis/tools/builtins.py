@@ -42,8 +42,8 @@ def register_builtin_tools(registry):
 
     # Tool 2: Deeper research with webpage extraction
     research_engine = ResearchEngine(
-        max_results=5,
-        max_pages=3,
+        max_results=7,
+        max_pages=5,
     )
 
     # Match the WebPageReader extraction limit.

@@ -133,6 +133,42 @@ class TestClaimReporting(unittest.TestCase):
             report,
         )
 
+
+    def test_insufficient_semantic_verdict_is_never_published(self):
+        # Simulate a model returning an insufficient verdict but still
+        # attaching a valid source ID. This must not become a finding.
+        self.semantic_report["results"][2]["evidence_source_ids"] = ["S1"]
+
+        report = self.format_report()
+
+        self.assertNotIn("A fabricated claim.", report)
+        self.assertIn("- Semantically supported claims: 2", report)
+
+    def test_atomic_assertions_are_rendered_for_compound_finding(self):
+        self.semantic_report["results"][0]["atomic_assertions"] = [
+            {
+                "claim": "Chip sales increased during 2026.",
+                "verdict": "supported",
+                "reason": "The quotation states the reported increase.",
+                "evidence_source_ids": ["S1"],
+            },
+            {
+                "claim": "Chip sales are projected to grow during 2027.",
+                "verdict": "supported",
+                "reason": "The quotation states the projection.",
+                "evidence_source_ids": ["S1"],
+            },
+        ]
+
+        report = self.format_report()
+
+        self.assertIn("Atomic assertion checks", report)
+        self.assertIn("Chip sales increased during 2026.", report)
+        self.assertIn(
+            "Chip sales are projected to grow during 2027.",
+            report,
+        )
+
     def test_historical_forecast_is_not_presented_as_actual(self):
 
         report = self.format_report()
